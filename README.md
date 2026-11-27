@@ -1,130 +1,64 @@
-# BolnaOS Revenue Command Center
+# Revenue Command Center for a Voice-AI Platform
 
-A full-stack CRM application with Unit Economics tracking, built as a Vercel Monorepo.
+A revenue and unit-economics console for a usage-billed voice-AI business (modelled on a Bolna-style platform): which customers make money, which are about to churn, and what each call actually costs.
 
-## 🏗️ Architecture
+**Live demo:** [crm-rosy-gamma.vercel.app](https://crm-rosy-gamma.vercel.app) (demo mode, synthetic data)
 
-- **Frontend**: React + TypeScript + Vite + TailwindCSS
-- **Backend**: Python FastAPI
-- **Database**: Supabase (PostgreSQL)
-- **Deployment**: Vercel (Monorepo)
+![Revenue Command Center](docs/dashboard.png)
 
-## 📁 Project Structure
+## Problem
 
-```
-/
-├── api/                    # Python Backend
-│   ├── index.py            # FastAPI entry point
-│   ├── database.py         # Supabase client
-│   ├── config.py           # Configuration
-│   ├── services/           # Business logic
-│   │   └── pricing_engine.py
-│   └── requirements.txt    # Python dependencies
-├── src/                    # React Frontend
-│   ├── components/         # React components
-│   ├── data/               # Mock data
-│   └── lib/                # Utilities
-├── public/                 # Static assets
-├── package.json            # Node dependencies
-├── vite.config.ts          # Vite configuration
-└── vercel.json             # Vercel routing
+A voice-AI platform pays per minute for the LLM, text-to-speech and telephony behind every call, and bills customers per minute. Revenue can grow while margin shrinks, because each customer runs a different stack. A standard CRM shows deals and seats, not cost per call.
+
+## Approach
+
+Price every call from its stack, then roll those numbers up to customer and sector level so growth, margin and churn sit on one screen.
+
+```mermaid
+flowchart LR
+    C[Call: stack + duration] --> P[Pricing engine<br/>LLM + TTS + telephony cost/min<br/>+ markup]
+    P --> M[Cost, revenue, margin %]
+    M --> U[Customer view<br/>plan, usage trend, margin]
+    U --> S[Segments<br/>cash cows, conversion targets,<br/>churn risk]
+    U --> X[Sector revenue + funnel]
 ```
 
-## 🚀 Local Development
+## What it does
 
-### Prerequisites
-- Node.js 18+
-- Python 3.9+
-- Supabase account
+- **Unit economics per call:** `services/pricing_engine.py` prices LLM, TTS and telephony per minute, adds a fixed per-minute markup, and flags calls under 20% margin.
+- **Command center:** time to convert, signup → trial → paid funnel, revenue by sector (BFSI, EdTech, Health Tech and others).
+- **Segments:** high-revenue customers, high-usage free-plan users worth converting, and churn risk (margin under 15% or falling usage).
+- **Drill-down:** overview → customer lists → a customer drawer with call and latency history.
 
-### Setup
+## Tech stack
 
-1. **Install Dependencies**
+React, TypeScript, Vite, Tailwind CSS, Recharts · FastAPI (Python) · Supabase (Postgres) · Vercel (one project serving the SPA and `/api`)
+
+## Run locally
+
 ```bash
-# Frontend
 npm install
-
-# Backend
-cd api
-pip install -r requirements.txt
+pip install -r api/requirements.txt
+cp .env.example .env            # SUPABASE_URL, SUPABASE_KEY
+npm run dev                     # front end
+cd api && uvicorn index:app --reload   # API, in a second terminal
 ```
 
-2. **Environment Variables**
-Create a `.env` file in the root:
-```
-SUPABASE_URL=your_supabase_url
-SUPABASE_KEY=your_supabase_key
-```
+Database: run `schema.sql` in the Supabase SQL editor, then `python backend/seed.py` (or `seed.sql`) for sample data.
 
-3. **Database Setup**
-Run the SQL in `schema.sql` in your Supabase SQL Editor, then seed data:
-```bash
-python backend/seed.py
-```
+## API
 
-4. **Run Development Servers**
+| Method | Route | Returns |
+| --- | --- | --- |
+| POST | `/api/simulate-traffic` | Generates test calls |
+| GET | `/api/analytics/pulse` | Latest 50 calls |
+| GET | `/api/analytics/funnel` | Funnel metrics |
+| GET | `/api/analytics/sectors` | Revenue by industry |
+| GET | `/api/users/risk` | Customers at risk, with reasons |
+| GET | `/api/command-center-data` | Churn risk, new arrivals, top performers |
 
-Frontend:
-```bash
-npm run dev
-```
+## Product notes
 
-Backend (in another terminal):
-```bash
-cd api
-uvicorn index:app --reload
-```
-
-## 📦 Deployment to Vercel
-
-### One-Click Deploy
-
-1. Push your code to GitHub
-2. Import the repository in Vercel
-3. Add environment variables in Vercel dashboard:
-   - `SUPABASE_URL`
-   - `SUPABASE_KEY`
-4. Deploy!
-
-### How It Works
-
-The `vercel.json` configuration routes:
-- `/api/*` → Python FastAPI backend
-- `/*` → React SPA frontend
-
-No additional configuration needed!
-
-## 🔧 Key Features
-
-- **Multi-level Drill-down**: Navigate from overview → lists → user details
-- **Unit Economics**: Track cost, revenue, and margin per call
-- **Industry Analysis**: Segment by BFSI, EdTech, Health Tech, etc.
-- **Real-time Alerts**: Identify low-margin users and churn risks
-
-## 📊 API Endpoints
-
-- `POST /api/simulate-traffic` - Generate test call data
-- `GET /api/analytics/pulse` - Latest 50 calls
-- `GET /api/analytics/funnel` - Conversion funnel metrics
-- `GET /api/analytics/sectors` - Revenue by industry
-- `GET /api/users/risk` - High-risk users
-
-## 🛠️ Tech Stack
-
-Frontend:
-- React 18
-- TypeScript
-- Vite
-- TailwindCSS
-- Shadcn UI
-- Recharts
-- Axios
-
-Backend:
-- FastAPI
-- Supabase Python Client
-- Pydantic
-
-## 📝 License
-
-MIT
+- Margin is computed per call rather than per account, because two customers on the same plan can have very different stacks and costs.
+- The public deployment runs in demo mode on synthetic customers, so it can be shared without a live database.
+- Per-minute provider rates in the pricing engine are illustrative inputs, not quotes.
